@@ -1,0 +1,1571 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Local Coding Agent</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet">
+    <script>
+        // BASE is patched by launcher.py at startup; falls back to current origin.
+        const BASE = "http://127.0.0.1:8081";
+    </script>
+    <style>
+        :root {
+            /* ── Pure white + electric blue (#0000FF) glass theme ── */
+            --accent: #0000FF;
+            /* pure blue */
+            --accent-2: #3D5AFE;
+            /* softer blue for hovers/gradients */
+            --accent-3: #6E8BFF;
+            /* light blue */
+            --bg: #f4f6ff;
+            /* faint cool white */
+            --text: #0a0e1a;
+            /* near-black slate */
+            --muted: #4a5570;
+            --faint: #8a93ab;
+            --ok: #00b368;
+            --warn: #d98300;
+            --code: #0026d4;
+            --danger: #e5484d;
+            /* glass tokens */
+            --glass: rgba(255, 255, 255, 0.55);
+            --glass-2: rgba(255, 255, 255, 0.72);
+            --glass-line: rgba(255, 255, 255, 0.85);
+            --glass-edge: rgba(0, 0, 80, 0.08);
+            --glass-shadow: 0 10px 40px -8px rgba(0, 0, 120, 0.16);
+        }
+
+        /* ── Dark theme overrides ────────────────────── */
+        body[data-theme="dark"] {
+            /* ── Deep navy theme ── */
+            --accent: #3D5AFE;
+            --accent-2: #6E8BFF;
+            --accent-3: #9db4ff;
+            --bg: #0f1433;
+            --text: #e7eaf6;
+            --muted: #9aa3bd;
+            --faint: #6b76a0;
+            --ok: #2dd48f;
+            --warn: #f5b452;
+            --code: #9db4ff;
+            --danger: #ff6b70;
+            --glass: rgba(27, 36, 82, 0.55);
+            --glass-2: rgba(36, 46, 100, 0.62);
+            --glass-line: rgba(140, 160, 255, 0.14);
+            --glass-edge: rgba(140, 160, 255, 0.10);
+            --glass-shadow: 0 12px 44px -8px rgba(0, 0, 30, 0.7);
+        }
+
+        body[data-theme="dark"] .aurora {
+            background:
+                radial-gradient(120% 120% at 50% 0%, #1b2452 0%, #11163a 55%, #0b0f2a 100%);
+        }
+
+        body[data-theme="dark"] .aurora span {
+            mix-blend-mode: screen;
+            opacity: .4;
+        }
+
+        body[data-theme="dark"] .gnode .ico {
+            background: rgba(109, 139, 255, .14);
+        }
+
+        body[data-theme="dark"] .inline-code {
+            background: rgba(109, 139, 255, .12);
+            border-color: rgba(109, 139, 255, .28);
+        }
+
+        body[data-theme="dark"] ::-webkit-scrollbar-thumb {
+            background: rgba(109, 139, 255, .22);
+            background-clip: padding-box;
+        }
+
+        body[data-theme="dark"] .file-row:hover {
+            background: rgba(109, 139, 255, .1) !important;
+        }
+
+        /* ── Toggle switch ───────────────────────────── */
+        .toggle {
+            width: 40px;
+            height: 23px;
+            border-radius: 999px;
+            background: rgba(0, 0, 80, .16);
+            position: relative;
+            cursor: pointer;
+            transition: background .22s ease;
+            border: 1px solid var(--glass-line);
+            flex-shrink: 0;
+        }
+
+        .toggle.on {
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            box-shadow: 0 2px 10px -2px rgba(0, 0, 255, .45);
+        }
+
+        .toggle .knob {
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 17px;
+            height: 17px;
+            border-radius: 50%;
+            background: #fff;
+            transition: transform .24s cubic-bezier(.34, 1.56, .64, 1);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+        }
+
+        .toggle.on .knob {
+            transform: translateX(17px);
+        }
+
+        .icon-btn {
+            width: 34px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 11px;
+            transition: all .18s ease;
+            color: var(--muted);
+        }
+
+        .icon-btn:hover {
+            color: var(--accent);
+            background: rgba(0, 0, 255, .08);
+            transform: translateY(-1px);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            height: 100%;
+        }
+
+        body {
+            margin: 0;
+            color: var(--text);
+            font-family: 'Inter', system-ui, sans-serif;
+            font-size: 14px;
+            -webkit-font-smoothing: antialiased;
+            background: var(--bg);
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* ── Animated blue aurora behind the glass ───── */
+        .aurora {
+            position: fixed;
+            inset: 0;
+            z-index: -2;
+            overflow: hidden;
+            background:
+                radial-gradient(120% 120% at 50% 0%, #ffffff 0%, #eef1ff 45%, #e6ebff 100%);
+        }
+
+        .aurora span {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(70px);
+            opacity: .55;
+            mix-blend-mode: multiply;
+            will-change: transform;
+        }
+
+        .aurora .b1 {
+            width: 480px;
+            height: 480px;
+            left: -120px;
+            top: -120px;
+            background: radial-gradient(circle, #0000FF, transparent 70%);
+            animation: drift1 22s ease-in-out infinite;
+        }
+
+        .aurora .b2 {
+            width: 540px;
+            height: 540px;
+            right: -140px;
+            top: 10%;
+            background: radial-gradient(circle, #3D5AFE, transparent 70%);
+            animation: drift2 26s ease-in-out infinite;
+        }
+
+        .aurora .b3 {
+            width: 520px;
+            height: 520px;
+            left: 30%;
+            bottom: -180px;
+            background: radial-gradient(circle, #6E8BFF, transparent 70%);
+            animation: drift3 30s ease-in-out infinite;
+        }
+
+        @keyframes drift1 {
+
+            0%,
+            100% {
+                transform: translate(0, 0) scale(1)
+            }
+
+            50% {
+                transform: translate(120px, 80px) scale(1.15)
+            }
+        }
+
+        @keyframes drift2 {
+
+            0%,
+            100% {
+                transform: translate(0, 0) scale(1)
+            }
+
+            50% {
+                transform: translate(-100px, 120px) scale(1.1)
+            }
+        }
+
+        @keyframes drift3 {
+
+            0%,
+            100% {
+                transform: translate(0, 0) scale(1)
+            }
+
+            50% {
+                transform: translate(80px, -90px) scale(1.2)
+            }
+        }
+
+        /* subtle grain/noise overlay for depth */
+        .grain {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            opacity: .035;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+        }
+
+        .mono {
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+        }
+
+        /* ── Glass surfaces ──────────────────────────── */
+        .panel {
+            background: var(--glass);
+            backdrop-filter: blur(22px) saturate(180%);
+            -webkit-backdrop-filter: blur(22px) saturate(180%);
+            border: 1px solid var(--glass-line);
+            border-radius: 18px;
+            box-shadow: var(--glass-shadow);
+            animation: panelIn .6s cubic-bezier(.16, 1, .3, 1) both;
+        }
+
+        @keyframes panelIn {
+            from {
+                opacity: 0;
+                transform: translateY(14px) scale(.99);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        .hairline {
+            border-color: var(--glass-edge);
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 9px;
+            height: 9px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0, 0, 255, .18);
+            border-radius: 6px;
+            border: 2px solid transparent;
+            background-clip: padding-box;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(0, 0, 255, .32);
+            background-clip: padding-box;
+        }
+
+        /* ── Buttons ─────────────────────────────────── */
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            color: #fff;
+            border: none;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 6px 18px -4px rgba(0, 0, 255, .5);
+            transition: transform .12s cubic-bezier(.16, 1, .3, 1), box-shadow .2s ease;
+        }
+
+        .btn-primary::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, .4) 50%, transparent 70%);
+            transform: translateX(-120%);
+            transition: transform .6s ease;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 28px -6px rgba(0, 0, 255, .6);
+        }
+
+        .btn-primary:hover::after {
+            transform: translateX(120%);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0) scale(.97);
+        }
+
+        .btn-primary:disabled {
+            opacity: .4;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn-ghost {
+            background: var(--glass-2);
+            color: var(--muted);
+            border: 1px solid var(--glass-line);
+            backdrop-filter: blur(8px);
+            transition: all .18s ease;
+        }
+
+        .btn-ghost:hover {
+            color: var(--accent);
+            border-color: rgba(0, 0, 255, .35);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px -6px rgba(0, 0, 255, .3);
+        }
+
+        .chip {
+            background: var(--glass-2);
+            border: 1px solid var(--glass-line);
+            backdrop-filter: blur(8px);
+            border-radius: 10px;
+            padding: 5px 11px;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 12px;
+            box-shadow: 0 2px 8px -4px rgba(0, 0, 80, .15);
+        }
+
+        input::placeholder,
+        textarea::placeholder {
+            color: var(--faint);
+        }
+
+        /* ── Graph ─────────────────────────────────── */
+        .gnode {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            width: 118px;
+            padding: 12px 10px;
+            border-radius: 16px;
+            background: var(--glass-2);
+            border: 1px solid var(--glass-line);
+            backdrop-filter: blur(10px);
+            text-align: center;
+            transition: all .4s cubic-bezier(.34, 1.56, .64, 1);
+            z-index: 2;
+            opacity: .7;
+            box-shadow: 0 4px 14px -6px rgba(0, 0, 80, .18);
+        }
+
+        .gnode .ico {
+            width: 32px;
+            height: 32px;
+            border-radius: 11px;
+            margin: 0 auto 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 255, .08);
+            color: var(--accent);
+            transition: all .4s ease;
+            font-size: 13px;
+        }
+
+        .gnode .nm {
+            font-size: 11.5px;
+            font-weight: 700;
+            color: var(--text);
+            line-height: 1.1;
+        }
+
+        .gnode .sb {
+            font-size: 9.5px;
+            color: var(--faint);
+            margin-top: 3px;
+            line-height: 1.1;
+        }
+
+        .gnode.active {
+            opacity: 1;
+            border-color: rgba(0, 0, 255, .5);
+            transform: translate(-50%, -50%) scale(1.06);
+            background: rgba(255, 255, 255, .85);
+            box-shadow: 0 0 0 1.5px var(--accent), 0 14px 36px -8px rgba(0, 0, 255, .55);
+        }
+
+        .gnode.active .ico {
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            color: #fff;
+            box-shadow: 0 4px 14px -2px rgba(0, 0, 255, .6);
+        }
+
+        .gnode.active .nm {
+            color: var(--accent);
+        }
+
+        .gnode.done {
+            opacity: .95;
+            border-color: rgba(0, 179, 104, .45);
+        }
+
+        .gnode.done .ico {
+            background: rgba(0, 179, 104, .16);
+            color: var(--ok);
+        }
+
+        @keyframes ringPulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(0, 0, 255, .5), 0 14px 36px -8px rgba(0, 0, 255, .55);
+            }
+
+            70% {
+                box-shadow: 0 0 0 14px rgba(0, 0, 255, 0), 0 14px 36px -8px rgba(0, 0, 255, .55);
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(0, 0, 255, 0), 0 14px 36px -8px rgba(0, 0, 255, .55);
+            }
+        }
+
+        .gnode.active .ico {
+            position: relative;
+        }
+
+        .gnode.pulse {
+            animation: ringPulse 1.6s infinite;
+        }
+
+        .edge {
+            stroke: rgba(0, 0, 80, .18);
+            stroke-width: 2;
+            fill: none;
+            transition: stroke .3s ease;
+        }
+
+        .edge.live {
+            stroke: var(--accent);
+            stroke-width: 2.5;
+            filter: drop-shadow(0 0 4px rgba(0, 0, 255, .5));
+        }
+
+        .edge.flow {
+            stroke-dasharray: 5 7;
+            animation: dash 0.7s linear infinite;
+        }
+
+        @keyframes dash {
+            to {
+                stroke-dashoffset: -24;
+            }
+        }
+
+        /* Activity feed */
+        .feed-row {
+            animation: fadeIn .3s cubic-bezier(.16, 1, .3, 1);
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateX(-8px);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        /* Chat */
+        .msg-code {
+            background: rgba(8, 12, 40, 0.92);
+            color: #e8ecff;
+            border: 1px solid rgba(0, 0, 255, .25);
+            border-radius: 12px;
+            padding: 13px 15px;
+            margin: 8px 0;
+            overflow-x: auto;
+            font-size: 12.5px;
+            line-height: 1.6;
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .04), 0 6px 18px -8px rgba(0, 0, 80, .3);
+        }
+
+        .inline-code {
+            background: rgba(0, 0, 255, .08);
+            border: 1px solid rgba(0, 0, 255, .2);
+            border-radius: 6px;
+            padding: 1px 6px;
+            font-size: 12.5px;
+            color: var(--code);
+        }
+
+        .bubble-user {
+            animation: popIn .35s cubic-bezier(.34, 1.56, .64, 1);
+        }
+
+        .bubble-ai {
+            animation: fadeUp .4s cubic-bezier(.16, 1, .3, 1);
+        }
+
+        @keyframes popIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px) scale(.96);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        @keyframes fadeUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        .typing-dot {
+            animation: blink 1.4s infinite both;
+        }
+
+        .typing-dot:nth-child(2) {
+            animation-delay: .2s
+        }
+
+        .typing-dot:nth-child(3) {
+            animation-delay: .4s
+        }
+
+        @keyframes blink {
+
+            0%,
+            80%,
+            100% {
+                opacity: .25
+            }
+
+            40% {
+                opacity: 1
+            }
+        }
+
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--ok);
+            animation: livep 1.8s infinite;
+        }
+
+        @keyframes livep {
+            0% {
+                box-shadow: 0 0 0 0 rgba(0, 179, 104, .5)
+            }
+
+            70% {
+                box-shadow: 0 0 0 6px rgba(0, 179, 104, 0)
+            }
+
+            100% {
+                box-shadow: 0 0 0 0 rgba(0, 179, 104, 0)
+            }
+        }
+
+        /* Logo shimmer */
+        .logo-badge {
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            box-shadow: 0 6px 18px -4px rgba(0, 0, 255, .55);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .logo-badge::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(120deg, transparent 35%, rgba(255, 255, 255, .55) 50%, transparent 65%);
+            transform: translateX(-150%);
+            animation: shimmer 5s ease-in-out infinite;
+        }
+
+        @keyframes shimmer {
+
+            0%,
+            60% {
+                transform: translateX(-150%)
+            }
+
+            80%,
+            100% {
+                transform: translateX(150%)
+            }
+        }
+
+        .gradient-text {
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* input bar focus glow */
+        .input-shell {
+            transition: box-shadow .25s ease, border-color .25s ease;
+        }
+
+        .input-shell:focus-within {
+            border-color: rgba(0, 0, 255, .45);
+            box-shadow: 0 0 0 4px rgba(0, 0, 255, .1), 0 8px 24px -8px rgba(0, 0, 255, .3);
+        }
+
+        .file-row {
+            transition: background .15s ease, transform .15s ease;
+        }
+
+        .file-row:hover {
+            transform: translateX(2px);
+        }
+
+        .modal-back {
+            animation: fadeIn .2s ease;
+        }
+
+        .modal-card {
+            animation: popIn .3s cubic-bezier(.34, 1.56, .64, 1);
+        }
+    </style>
+</head>
+
+<body class="h-screen flex flex-col overflow-hidden">
+    <div class="aurora"><span class="b1"></span><span class="b2"></span><span class="b3"></span></div>
+    <div class="grain"></div>
+
+    <!-- ── Top bar ─────────────────────────────────── -->
+    <header class="flex items-center justify-between px-5 h-16 shrink-0 m-3 mb-0 panel" style="border-radius:18px;">
+        <div class="flex items-center gap-3">
+            <div class="logo-badge w-9 h-9 rounded-xl flex items-center justify-center">
+                <i class="fa-solid fa-terminal text-white text-sm"></i>
+            </div>
+            <div class="leading-tight">
+                <h1 class="text-[16px] font-extrabold tracking-tight">Local Coding <span
+                        class="gradient-text">Agent</span></h1>
+                <p class="text-[11px]" style="color:var(--faint)">Ollama · DeepAgents orchestration</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+            <div class="chip mono cursor-pointer" onclick="openSettings()" title="Change model"><i
+                    class="fa-solid fa-microchip" style="color:var(--accent)"></i><span id="hdr-model"
+                    style="color:var(--muted)">…</span></div>
+            <div class="chip mono cursor-pointer" onclick="openSettings()" title="Change context length"><i
+                    class="fa-solid fa-database" style="color:var(--accent-2)"></i><span
+                    style="color:var(--faint)">ctx</span><span id="hdr-ctx" style="color:var(--text)">128K</span></div>
+            <div class="chip"><span class="live-dot" id="conn-dot"></span><span id="conn-text"
+                    style="color:var(--muted)">connecting</span></div>
+
+            <div class="chip" title="Toggle live streaming of agent activity">
+                <i class="fa-solid fa-bolt text-[11px]" style="color:var(--accent)"></i>
+                <span style="color:var(--muted)">Stream</span>
+                <span id="stream-toggle" class="toggle on" onclick="toggleStream()"><span class="knob"></span></span>
+            </div>
+
+            <button id="theme-toggle" onclick="toggleTheme()" class="icon-btn" title="Toggle dark / light theme">
+                <i class="fa-solid fa-moon text-[13px]"></i>
+            </button>
+
+            <button onclick="openSettings()" class="icon-btn" title="Settings — model & context length">
+                <i class="fa-solid fa-gear text-[13px]"></i>
+            </button>
+
+            <button onclick="clearMemory()"
+                class="btn-ghost rounded-xl px-3.5 py-2 text-[12.5px] flex items-center gap-2 font-medium">
+                <i class="fa-solid fa-broom text-[11px]"></i><span>Clear</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ── Workspace ───────────────────────────────── -->
+    <main class="flex-1 grid gap-3 p-3 overflow-hidden" style="grid-template-columns: 240px 1fr 372px;">
+
+        <!-- Left: sessions history + file explorer -->
+        <aside class="panel flex flex-col overflow-hidden" style="animation-delay:.05s">
+            <!-- Sessions / history -->
+            <div class="flex items-center justify-between px-4 h-12 border-b hairline shrink-0">
+                <button onclick="toggleSection('sessions')"
+                    class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider"
+                    style="color:var(--muted)">
+                    <i id="chev-sessions" class="fa-solid fa-chevron-down text-[9px] transition-transform"></i> History
+                </button>
+                <button onclick="newSession()"
+                    class="btn-primary rounded-lg px-2.5 py-1 text-[11px] flex items-center gap-1.5 font-semibold"
+                    title="New session">
+                    <i class="fa-solid fa-plus text-[10px]"></i> New
+                </button>
+            </div>
+            <div id="sessions-body" class="overflow-y-auto shrink-0" style="max-height:40%">
+                <div id="session-list" class="p-2 space-y-1">
+                    <p class="text-[12px] px-2 py-1" style="color:var(--faint)">No sessions yet.</p>
+                </div>
+            </div>
+
+            <!-- Workspace -->
+            <div class="flex items-center justify-between px-4 h-12 border-t border-b hairline shrink-0">
+                <button onclick="toggleSection('files')"
+                    class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider"
+                    style="color:var(--muted)">
+                    <i id="chev-files" class="fa-solid fa-chevron-down text-[9px] transition-transform"></i> Workspace
+                </button>
+                <button onclick="refreshFiles()" class="icon-btn" style="width:28px;height:28px" title="Refresh"><i
+                        class="fa-solid fa-rotate-right text-[12px]"></i></button>
+            </div>
+            <div id="files-body" class="flex-1 flex flex-col overflow-hidden">
+                <div class="px-4 py-2 text-[10.5px] mono border-b hairline truncate" id="card-dir"
+                    style="color:var(--faint)">…</div>
+                <div id="file-list" class="flex-1 overflow-y-auto p-2 space-y-0.5">
+                    <p class="text-[12px] px-2 py-1" style="color:var(--faint)">Scanning…</p>
+                </div>
+                <div class="px-4 h-10 flex items-center border-t hairline shrink-0 text-[11px]"
+                    style="color:var(--faint)">
+                    <span id="card-files-count">0 files</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Center: conversation -->
+        <section class="panel flex flex-col overflow-hidden" style="animation-delay:.1s">
+            <div class="flex items-center justify-between px-4 h-12 border-b hairline shrink-0">
+                <span class="text-[13px] font-bold flex items-center gap-2"><i class="fa-regular fa-comments"
+                        style="color:var(--accent)"></i> Conversation</span>
+                <span class="text-[11px] mono" style="color:var(--faint)"><span id="turn-count">0</span> turns in
+                    memory</span>
+            </div>
+
+            <div id="chat-box" class="flex-1 overflow-y-auto px-4 py-5 space-y-5">
+                <div class="flex flex-col items-center justify-center h-full text-center select-none" id="empty-state">
+                    <div class="w-14 h-14 rounded-2xl flex items-center justify-center mb-4 logo-badge">
+                        <i class="fa-solid fa-wand-magic-sparkles text-xl text-white"></i>
+                    </div>
+                    <p class="text-[16px] font-semibold">Ask the agent to build something</p>
+                    <p class="text-[12.5px] mt-1.5 max-w-xs" style="color:var(--faint)">It routes to its coding,
+                        testing, and file-management subagents — watch them run live on the right.</p>
+                </div>
+            </div>
+
+            <div class="px-3 pb-3 pt-2 border-t hairline shrink-0">
+                <div class="input-shell flex items-end gap-2 rounded-2xl p-2"
+                    style="background:var(--glass-2);border:1px solid var(--glass-line)">
+                    <textarea id="user-input" rows="1"
+                        placeholder="Describe a task — e.g. “write and test a prime number checker”"
+                        class="flex-1 bg-transparent resize-none outline-none text-[13.5px] px-2 py-1.5 max-h-32"
+                        style="color:var(--text)"></textarea>
+                    <button id="send-btn" onclick="sendMessage()"
+                        class="btn-primary rounded-xl w-10 h-10 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-arrow-up text-[14px]"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right: live agent graph + activity -->
+        <aside class="panel flex flex-col overflow-hidden" style="animation-delay:.15s">
+            <div class="flex items-center justify-between px-4 h-12 border-b hairline shrink-0">
+                <button onclick="toggleGraph()" class="text-[13px] font-bold flex items-center gap-2">
+                    <i id="chev-graph" class="fa-solid fa-chevron-down text-[9px] transition-transform"
+                        style="color:var(--muted)"></i>
+                    <i class="fa-solid fa-diagram-project" style="color:var(--accent)"></i> Agent Graph
+                </button>
+                <span id="graph-status" class="text-[11px] mono px-2.5 py-1 rounded-lg"
+                    style="color:var(--faint);background:var(--glass-2)">idle</span>
+            </div>
+
+            <!-- Graph canvas -->
+            <div id="graph-wrap" class="shrink-0 overflow-hidden transition-all duration-300" style="height:300px;">
+                <div id="graph" class="relative w-full h-full">
+                    <svg id="edges" class="absolute inset-0 w-full h-full" style="z-index:1"></svg>
+                    <!-- nodes injected by JS -->
+                </div>
+            </div>
+
+            <div class="px-4 py-2.5 border-t border-b hairline shrink-0 flex items-center justify-between">
+                <span class="text-[11px] font-bold uppercase tracking-wider" style="color:var(--muted)">Live
+                    Activity</span>
+                <span id="elapsed" class="text-[11px] mono" style="color:var(--accent)"></span>
+            </div>
+            <div id="activity" class="flex-1 overflow-y-auto px-2.5 py-2 space-y-1.5">
+                <p class="text-[12px] px-2 py-1" style="color:var(--faint)">No activity yet.</p>
+            </div>
+        </aside>
+    </main>
+
+    <!-- File viewer modal -->
+    <div id="file-modal" class="fixed inset-0 hidden z-50 items-center justify-center p-8 modal-back"
+        style="background:rgba(10,14,40,.45);backdrop-filter:blur(6px)">
+        <div class="panel modal-card w-full max-w-3xl flex flex-col overflow-hidden" style="height:78vh">
+            <div class="flex items-center justify-between px-4 h-12 border-b hairline shrink-0">
+                <span id="modal-title" class="mono text-[13px] font-bold" style="color:var(--accent)">file.py</span>
+                <button onclick="closeModal()"
+                    class="w-8 h-8 rounded-lg flex items-center justify-center transition hover:bg-blue-50"
+                    style="color:var(--muted)"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <pre id="modal-content" class="flex-1 p-4 overflow-auto mono text-[12.5px] leading-relaxed"
+                style="background:rgba(8,12,40,.92);color:#e8ecff"></pre>
+        </div>
+    </div>
+
+    <!-- Settings modal -->
+    <div id="settings-modal" class="fixed inset-0 hidden z-50 items-center justify-center p-8 modal-back"
+        style="background:rgba(10,14,40,.45);backdrop-filter:blur(6px)">
+        <div class="panel modal-card w-full max-w-md flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between px-5 h-13 py-3 border-b hairline shrink-0">
+                <span class="text-[14px] font-bold flex items-center gap-2"><i class="fa-solid fa-gear"
+                        style="color:var(--accent)"></i> Settings</span>
+                <button onclick="closeSettings()"
+                    class="w-8 h-8 rounded-lg flex items-center justify-center transition hover:bg-blue-50"
+                    style="color:var(--muted)"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div>
+                    <label class="text-[11px] font-bold uppercase tracking-wider"
+                        style="color:var(--muted)">Model</label>
+                    <input id="set-model" list="model-options" placeholder="e.g. gemma4:26b"
+                        class="mono w-full mt-1.5 px-3 py-2.5 rounded-xl outline-none text-[13px]"
+                        style="background:var(--glass-2);border:1px solid var(--glass-line);color:var(--text)">
+                    <datalist id="model-options"></datalist>
+                    <p class="text-[10.5px] mt-1" style="color:var(--faint)">Pick an installed Ollama model or type any
+                        tag.</p>
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold uppercase tracking-wider" style="color:var(--muted)">Context
+                        length (tokens)</label>
+                    <input id="set-ctx" type="number" min="2048" step="1024" placeholder="131072"
+                        class="mono w-full mt-1.5 px-3 py-2.5 rounded-xl outline-none text-[13px]"
+                        style="background:var(--glass-2);border:1px solid var(--glass-line);color:var(--text)">
+                    <div class="flex gap-2 mt-2">
+                        <button onclick="document.getElementById('set-ctx').value=8192"
+                            class="btn-ghost rounded-lg px-2.5 py-1 text-[11px]">8K</button>
+                        <button onclick="document.getElementById('set-ctx').value=32768"
+                            class="btn-ghost rounded-lg px-2.5 py-1 text-[11px]">32K</button>
+                        <button onclick="document.getElementById('set-ctx').value=65536"
+                            class="btn-ghost rounded-lg px-2.5 py-1 text-[11px]">64K</button>
+                        <button onclick="document.getElementById('set-ctx').value=131072"
+                            class="btn-ghost rounded-lg px-2.5 py-1 text-[11px]">128K</button>
+                    </div>
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold uppercase tracking-wider"
+                        style="color:var(--muted)">Temperature</label>
+                    <input id="set-temp" type="number" min="0" max="2" step="0.1" placeholder="1"
+                        class="mono w-full mt-1.5 px-3 py-2.5 rounded-xl outline-none text-[13px]"
+                        style="background:var(--glass-2);border:1px solid var(--glass-line);color:var(--text)">
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold uppercase tracking-wider"
+                        style="color:var(--muted)">Top-p</label>
+                    <input id="set-top-p" type="number" min="0" max="1" step="0.1" placeholder="0.95"
+                        class="mono w-full mt-1.5 px-3 py-2.5 rounded-xl outline-none text-[13px]"
+                        style="background:var(--glass-2);border:1px solid var(--glass-line);color:var(--text)">
+                </div>
+                <div>
+                    <label class="text-[11px] font-bold uppercase tracking-wider"
+                        style="color:var(--muted)">Top-k</label>
+                    <input id="set-top-k" type="number" min="1" max="100" step="1" placeholder="64"
+                        class="mono w-full mt-1.5 px-3 py-2.5 rounded-xl outline-none text-[13px]"
+                        style="background:var(--glass-2);border:1px solid var(--glass-line);color:var(--text)">
+                </div>
+                <div id="set-status" class="text-[12px]" style="color:var(--ok)"></div>
+            </div>
+            <div class="px-5 py-3 border-t hairline flex justify-end gap-2">
+                <button onclick="closeSettings()"
+                    class="btn-ghost rounded-xl px-4 py-2 text-[12.5px] font-medium">Cancel</button>
+                <button onclick="saveSettings()"
+                    class="btn-primary rounded-xl px-4 py-2 text-[12.5px] font-semibold flex items-center gap-2"><i
+                        class="fa-solid fa-check text-[11px]"></i> Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = (BASE && BASE.length) ? BASE : window.location.origin;
+        let turns = 0;
+        let busy = false;
+        let streamOn = (localStorage.getItem('lca-stream') ?? 'on') !== 'off';
+        let currentSessionId = null;
+
+        // ── Theme ────────────────────────────────────
+        function applyTheme(t) {
+            document.body.setAttribute('data-theme', t);
+            const ic = document.querySelector('#theme-toggle i');
+            if (ic) ic.className = (t === 'dark' ? 'fa-solid fa-sun' : 'fa-solid fa-moon') + ' text-[13px]';
+            localStorage.setItem('lca-theme-v2', t);
+        }
+        function toggleTheme() {
+            applyTheme(document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+            requestAnimationFrame(drawEdges);
+        }
+        applyTheme(localStorage.getItem('lca-theme-v2') || 'dark');
+
+        // ── Streaming toggle ─────────────────────────
+        function applyStreamUI() {
+            document.getElementById('stream-toggle').classList.toggle('on', streamOn);
+        }
+        function toggleStream() {
+            streamOn = !streamOn;
+            localStorage.setItem('lca-stream', streamOn ? 'on' : 'off');
+            applyStreamUI();
+        }
+        applyStreamUI();
+
+        // Map a tool name to the subagent node it conceptually belongs to,
+        // so the graph animates even when the orchestrator calls tools directly.
+        function inferAgent(tool) {
+            const t = (tool || '').toLowerCase();
+            if (/run|exec|test|subprocess/.test(t)) return 'test-agent';
+            if (/save|edit|write|append|create/.test(t)) return 'coding-agent';
+            if (/read|ls|glob|list|delete|file|cat|view/.test(t)) return 'file-manager-agent';
+            return 'coding-agent';
+        }
+
+        // ── Collapsible sections ─────────────────────
+        function toggleSection(key) {
+            const body = document.getElementById(key + '-body');
+            const chev = document.getElementById('chev-' + key);
+            const hidden = body.style.display === 'none';
+            body.style.display = hidden ? '' : 'none';
+            chev.style.transform = hidden ? '' : 'rotate(-90deg)';
+        }
+        function toggleGraph() {
+            const wrap = document.getElementById('graph-wrap');
+            const chev = document.getElementById('chev-graph');
+            const collapsed = wrap.style.height === '0px';
+            wrap.style.height = collapsed ? '300px' : '0px';
+            chev.style.transform = collapsed ? '' : 'rotate(-90deg)';
+            if (collapsed) requestAnimationFrame(drawEdges);
+        }
+
+        // ── Settings (model / context length) ────────
+        async function openSettings() {
+            document.getElementById('settings-modal').classList.remove('hidden');
+            document.getElementById('settings-modal').classList.add('flex');
+            document.getElementById('set-status').textContent = '';
+            try {
+                const [cfg, models] = await Promise.all([
+                    fetch(`${API_BASE}/config`).then(r => r.json()),
+                    fetch(`${API_BASE}/models`).then(r => r.json()).catch(() => ({ models: [] })),
+                ]);
+                document.getElementById('set-model').value = cfg.model || '';
+                document.getElementById('set-ctx').value = cfg.num_ctx || '';
+                document.getElementById('set-temp').value = (cfg.temperature ?? 0.4);
+                const dl = document.getElementById('model-options');
+                dl.innerHTML = (models.models || []).map(m => `<option value="${escapeHtml(m)}">`).join('');
+            } catch (e) { }
+        }
+        function closeSettings() {
+            document.getElementById('settings-modal').classList.add('hidden');
+            document.getElementById('settings-modal').classList.remove('flex');
+        }
+        async function saveSettings() {
+            const model = document.getElementById('set-model').value.trim();
+            const num_ctx = parseInt(document.getElementById('set-ctx').value, 10);
+            const temperature = parseFloat(document.getElementById('set-temp').value);
+            const st = document.getElementById('set-status');
+            st.style.color = 'var(--muted)'; st.textContent = 'Applying…';
+            try {
+                const res = await fetch(`${API_BASE}/config`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model, num_ctx, temperature })
+                });
+                const d = await res.json();
+                document.getElementById('hdr-model').textContent = d.model || model;
+                document.getElementById('hdr-ctx').textContent = d.num_ctx >= 1024 ? Math.round(d.num_ctx / 1024) + 'K' : d.num_ctx;
+                st.style.color = 'var(--ok)'; st.textContent = '✓ Saved — applies to the next message.';
+                setTimeout(closeSettings, 900);
+            } catch (e) { st.style.color = 'var(--danger)'; st.textContent = 'Failed to save settings.'; }
+        }
+
+        // ── Sessions / history ───────────────────────
+        async function refreshSessions() {
+            try {
+                const d = await (await fetch(`${API_BASE}/sessions`)).json();
+                const list = document.getElementById('session-list');
+                if (!d.sessions || !d.sessions.length) {
+                    list.innerHTML = '<p class="text-[12px] px-2 py-1" style="color:var(--faint)">No sessions yet.</p>';
+                    return;
+                }
+                list.innerHTML = '';
+                d.sessions.forEach(s => {
+                    const active = s.id === currentSessionId;
+                    const row = document.createElement('div');
+                    row.className = 'file-row group flex items-center justify-between px-2.5 py-2 rounded-xl cursor-pointer';
+                    row.style.background = active ? 'rgba(0,0,255,.1)' : 'transparent';
+                    row.style.border = active ? '1px solid rgba(0,0,255,.3)' : '1px solid transparent';
+                    row.onclick = () => selectSession(s.id);
+                    row.innerHTML = `
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <i class="fa-${active ? 'solid' : 'regular'} fa-message text-[11px] shrink-0" style="color:var(--accent)"></i>
+                            <div class="min-w-0">
+                                <div class="text-[12.5px] truncate font-medium">${escapeHtml(s.title)}</div>
+                                <div class="text-[10px]" style="color:var(--faint)">${s.turns} turn${s.turns === 1 ? '' : 's'}</div>
+                            </div>
+                        </div>
+                        <button onclick="event.stopPropagation();deleteSession('${s.id}')" class="opacity-0 group-hover:opacity-100 transition text-[11px] px-1" style="color:var(--danger)" title="Delete session"><i class="fa-regular fa-trash-can"></i></button>`;
+                    list.appendChild(row);
+                });
+            } catch (e) { console.error(e); }
+        }
+
+        function renderEmptyChat(msg, sub) {
+            document.getElementById('chat-box').innerHTML = `
+                <div class="flex flex-col items-center justify-center h-full text-center select-none" id="empty-state">
+                    <div class="w-14 h-14 rounded-2xl flex items-center justify-center mb-4 logo-badge">
+                        <i class="fa-solid fa-wand-magic-sparkles text-xl text-white"></i>
+                    </div>
+                    <p class="text-[16px] font-semibold">${escapeHtml(msg)}</p>
+                    <p class="text-[12.5px] mt-1.5 max-w-xs" style="color:var(--faint)">${escapeHtml(sub)}</p>
+                </div>`;
+        }
+
+        async function newSession() {
+            try {
+                const d = await (await fetch(`${API_BASE}/sessions`, { method: 'POST' })).json();
+                currentSessionId = d.session_id;
+                turns = 0;
+                document.getElementById('turn-count').textContent = '0';
+                renderEmptyChat('Ask the agent to build something', 'It routes to its coding, testing, and file-management subagents — watch them run live on the right.');
+                clearActivity();
+                document.getElementById('activity').innerHTML = '<p class="text-[12px] px-2 py-1" style="color:var(--faint)">No activity yet.</p>';
+                resetGraph();
+                await refreshSessions();
+            } catch (e) { alert('Could not start a new session.'); }
+        }
+
+        async function selectSession(id) {
+            if (busy) return;
+            try {
+                const d = await (await fetch(`${API_BASE}/sessions/${id}`)).json();
+                currentSessionId = id;
+                const box = document.getElementById('chat-box');
+                box.innerHTML = '';
+                const userMsgs = (d.messages || []).filter(m => m.role === 'user' || m.role === 'assistant');
+                if (!userMsgs.length) {
+                    renderEmptyChat('Empty session', 'Send a message to get started.');
+                } else {
+                    userMsgs.forEach(m => addMessage(m.role === 'user' ? 'user' : 'assistant', m.content));
+                }
+                turns = userMsgs.filter(m => m.role === 'user').length;
+                document.getElementById('turn-count').textContent = turns;
+                resetGraph(); clearActivity();
+                document.getElementById('activity').innerHTML = '<p class="text-[12px] px-2 py-1" style="color:var(--faint)">No activity yet.</p>';
+                refreshSessions();
+            } catch (e) { alert('Could not open session.'); }
+        }
+
+        async function deleteSession(id) {
+            if (!confirm('Delete this session?')) return;
+            try {
+                await fetch(`${API_BASE}/sessions/${id}`, { method: 'DELETE' });
+                if (id === currentSessionId) { await newSession(); }
+                else { await refreshSessions(); }
+            } catch (e) { alert('Delete failed.'); }
+        }
+
+        // ── Agent graph definition ──────────────────
+        const AGENTS = {
+            'orchestrator': { label: 'Orchestrator', sub: 'Main router', icon: 'fa-diagram-project', x: 50, y: 16 },
+            'coding-agent': { label: 'Coding Agent', sub: 'Writes code', icon: 'fa-code', x: 18, y: 72 },
+            'test-agent': { label: 'Test Agent', sub: 'Runs & verifies', icon: 'fa-flask-vial', x: 50, y: 72 },
+            'file-manager-agent': { label: 'File Manager', sub: 'File ops', icon: 'fa-folder-tree', x: 82, y: 72 },
+        };
+        const CHILDREN = ['coding-agent', 'test-agent', 'file-manager-agent'];
+
+        function buildGraph() {
+            const g = document.getElementById('graph');
+            // nodes
+            for (const [id, n] of Object.entries(AGENTS)) {
+                const el = document.createElement('div');
+                el.className = 'gnode';
+                el.id = 'node-' + id;
+                el.style.left = n.x + '%';
+                el.style.top = n.y + '%';
+                el.innerHTML = `<div class="ico"><i class="fa-solid ${n.icon}"></i></div>
+                                <div class="nm">${n.label}</div>
+                                <div class="sb">${n.sub}</div>`;
+                g.appendChild(el);
+            }
+            drawEdges();
+        }
+
+        function drawEdges() {
+            const svg = document.getElementById('edges');
+            const g = document.getElementById('graph');
+            const gr = g.getBoundingClientRect();
+            svg.setAttribute('viewBox', `0 0 ${gr.width} ${gr.height}`);
+            const center = id => {
+                const r = document.getElementById('node-' + id).getBoundingClientRect();
+                return { x: r.left - gr.left + r.width / 2, y: r.top - gr.top + r.height / 2 };
+            };
+            const o = center('orchestrator');
+            svg.innerHTML = CHILDREN.map(c => {
+                const p = center(c);
+                const midY = (o.y + p.y) / 2;
+                return `<path id="edge-${c}" class="edge" d="M ${o.x} ${o.y} C ${o.x} ${midY}, ${p.x} ${midY}, ${p.x} ${p.y}"></path>`;
+            }).join('');
+        }
+        window.addEventListener('resize', drawEdges);
+
+        function setActive(agentId) {
+            document.querySelectorAll('.gnode').forEach(n => n.classList.remove('active', 'pulse'));
+            document.querySelectorAll('.edge').forEach(e => e.classList.remove('live', 'flow'));
+            const el = document.getElementById('node-' + agentId);
+            if (el) { el.classList.add('active', 'pulse'); }
+            if (agentId !== 'orchestrator') {
+                const edge = document.getElementById('edge-' + agentId);
+                if (edge) edge.classList.add('live', 'flow');
+                const orc = document.getElementById('node-orchestrator');
+                if (orc) orc.classList.add('active');  // keep router lit while delegating
+            }
+        }
+        function markDone(agentId) {
+            const el = document.getElementById('node-' + agentId);
+            if (el) { el.classList.remove('active', 'pulse'); el.classList.add('done'); }
+        }
+        function resetGraph() {
+            document.querySelectorAll('.gnode').forEach(n => n.classList.remove('active', 'pulse', 'done'));
+            document.querySelectorAll('.edge').forEach(e => e.classList.remove('live', 'flow'));
+        }
+
+        function setStatus(txt, live) {
+            const s = document.getElementById('graph-status');
+            s.textContent = txt;
+            s.style.color = live ? '#fff' : 'var(--faint)';
+            s.style.background = live ? 'var(--accent)' : 'var(--glass-2)';
+        }
+
+        // ── Activity feed ───────────────────────────
+        function clearActivity() { document.getElementById('activity').innerHTML = ''; }
+        function logActivity(icon, color, title, detail) {
+            const a = document.getElementById('activity');
+            const row = document.createElement('div');
+            row.className = 'feed-row flex items-start gap-2.5 px-2.5 py-2 rounded-xl';
+            row.style.background = 'var(--glass-2)';
+            row.style.border = '1px solid var(--glass-line)';
+            row.innerHTML = `
+                <div class="mt-0.5 shrink-0" style="color:${color}"><i class="fa-solid ${icon} text-[11px]"></i></div>
+                <div class="min-w-0 flex-1">
+                    <div class="text-[12px] font-semibold truncate">${escapeHtml(title)}</div>
+                    ${detail ? `<div class="text-[10.5px] mono truncate" style="color:var(--faint)">${escapeHtml(detail)}</div>` : ''}
+                </div>`;
+            a.appendChild(row);
+            a.scrollTop = a.scrollHeight;
+        }
+
+        // ── Init ─────────────────────────────────────
+        async function init() {
+            buildGraph();
+            try {
+                const res = await fetch(`${API_BASE}/health`);
+                const d = await res.json();
+                document.getElementById('hdr-model').textContent = d.model || 'unknown';
+                if (d.num_ctx) document.getElementById('hdr-ctx').textContent = (d.num_ctx >= 1024 ? Math.round(d.num_ctx / 1024) + 'K' : d.num_ctx);
+                document.getElementById('card-dir').textContent = d.work_dir || '';
+                setConn(true);
+                refreshFiles();
+                await initSessions();
+            } catch (e) { setConn(false); }
+        }
+
+        async function initSessions() {
+            try {
+                const d = await (await fetch(`${API_BASE}/sessions`)).json();
+                if (d.sessions && d.sessions.length) {
+                    await selectSession(d.sessions[0].id);  // most recent
+                } else {
+                    await newSession();
+                }
+            } catch (e) {
+                await newSession();
+            }
+        }
+        function setConn(ok) {
+            document.getElementById('conn-text').textContent = ok ? 'connected' : 'offline';
+            document.getElementById('conn-dot').style.background = ok ? 'var(--ok)' : 'var(--danger)';
+        }
+
+        // ── Files ────────────────────────────────────
+        async function refreshFiles() {
+            try {
+                const res = await fetch(`${API_BASE}/files`);
+                const d = await res.json();
+                const c = document.getElementById('file-list');
+                c.innerHTML = '';
+                if (!d.files || !d.files.length) {
+                    c.innerHTML = '<p class="text-[12px] px-2 py-1" style="color:var(--faint)">No files yet.</p>';
+                    document.getElementById('card-files-count').textContent = '0 files';
+                    return;
+                }
+                document.getElementById('card-files-count').textContent = `${d.files.length} file${d.files.length > 1 ? 's' : ''}`;
+                d.files.forEach(f => {
+                    const ext = f.name.split('.').pop();
+                    const map = { py: ['fa-python', '#2b6cd4', 'fa-brands'], json: ['fa-file-code', 'var(--accent)', 'fa-solid'], md: ['fa-markdown', '#6E8BFF', 'fa-brands'], txt: ['fa-file-lines', 'var(--muted)', 'fa-solid'], csv: ['fa-file-csv', 'var(--ok)', 'fa-solid'] };
+                    const [ic, col, fam] = map[ext] || ['fa-file', 'var(--muted)', 'fa-solid'];
+                    const row = document.createElement('div');
+                    row.className = 'file-row group flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer';
+                    row.onmouseenter = () => row.style.background = 'rgba(0,0,255,.06)';
+                    row.onmouseleave = () => row.style.background = 'transparent';
+                    row.innerHTML = `
+                        <div class="flex items-center gap-2 min-w-0 flex-1" onclick="viewFile('${f.name}')">
+                            <i class="${fam} ${ic} shrink-0" style="color:${col}"></i>
+                            <span class="text-[12.5px] truncate mono">${f.name}</span>
+                        </div>
+                        <button onclick="event.stopPropagation();deleteFile('${f.name}')" class="opacity-0 group-hover:opacity-100 transition text-[11px] px-1" style="color:var(--danger)" title="Delete"><i class="fa-regular fa-trash-can"></i></button>`;
+                    c.appendChild(row);
+                });
+            } catch (e) { console.error(e); }
+        }
+
+        // ── Chat rendering ───────────────────────────
+        function renderMarkdown(text) {
+            // escape, then re-introduce code blocks & inline code
+            const blocks = [];
+            let t = text.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+                blocks.push(`<pre class="msg-code mono">${escapeHtml(code.replace(/\n$/, ''))}</pre>`);
+                return ` ${blocks.length - 1} `;
+            });
+            t = escapeHtml(t)
+                .replace(/`([^`]+)`/g, '<span class="inline-code mono">$1</span>')
+                .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+                .replace(/\n/g, '<br>');
+            t = t.replace(/ (\d+) /g, (_, i) => blocks[+i]);
+            return t;
+        }
+
+        function addMessage(role, text) {
+            const box = document.getElementById('chat-box');
+            const empty = document.getElementById('empty-state');
+            if (empty) empty.remove();
+            const wrap = document.createElement('div');
+            if (role === 'user') {
+                wrap.className = 'flex justify-end bubble-user';
+                wrap.innerHTML = `<div class="max-w-[85%] rounded-2xl rounded-br-md px-4 py-2.5 text-[13.5px] leading-relaxed text-white" style="background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:0 8px 22px -8px rgba(0,0,255,.5)">${escapeHtml(text)}</div>`;
+            } else {
+                wrap.className = 'flex gap-3 bubble-ai';
+                wrap.innerHTML = `
+                    <div class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 logo-badge">
+                        <i class="fa-solid fa-robot text-[12px] text-white"></i>
+                    </div>
+                    <div class="min-w-0 flex-1 text-[13.5px] leading-relaxed pt-1" style="color:var(--text)">${renderMarkdown(text)}</div>`;
+            }
+            box.appendChild(wrap);
+            box.scrollTop = box.scrollHeight;
+            return wrap;
+        }
+
+        function addThinking() {
+            const box = document.getElementById('chat-box');
+            const wrap = document.createElement('div');
+            wrap.id = 'thinking';
+            wrap.className = 'flex gap-3 bubble-ai';
+            wrap.innerHTML = `
+                <div class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 logo-badge">
+                    <i class="fa-solid fa-robot text-[12px] text-white"></i>
+                </div>
+                <div class="flex items-center gap-1.5 pt-3">
+                    <span class="typing-dot w-1.5 h-1.5 rounded-full" style="background:var(--accent)"></span>
+                    <span class="typing-dot w-1.5 h-1.5 rounded-full" style="background:var(--accent)"></span>
+                    <span class="typing-dot w-1.5 h-1.5 rounded-full" style="background:var(--accent)"></span>
+                </div>`;
+            box.appendChild(wrap);
+            box.scrollTop = box.scrollHeight;
+        }
+        function removeThinking() { const t = document.getElementById('thinking'); if (t) t.remove(); }
+
+        // ── Live (token-by-token) assistant bubble ───
+        let liveBubble = null;   // the inner content <div> we append tokens to
+        let liveText = '';
+        function appendToken(tok) {
+            const box = document.getElementById('chat-box');
+            if (!liveBubble) {
+                removeThinking();
+                const empty = document.getElementById('empty-state');
+                if (empty) empty.remove();
+                const wrap = document.createElement('div');
+                wrap.className = 'flex gap-3 bubble-ai';
+                wrap.innerHTML = `
+                    <div class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 logo-badge">
+                        <i class="fa-solid fa-robot text-[12px] text-white"></i>
+                    </div>
+                    <div class="min-w-0 flex-1 text-[13.5px] leading-relaxed pt-1" style="color:var(--text)"></div>`;
+                box.appendChild(wrap);
+                liveBubble = wrap.querySelector('div.min-w-0');
+                liveText = '';
+            }
+            liveText += tok;
+            // render incrementally so code blocks / formatting look right as it grows
+            liveBubble.innerHTML = renderMarkdown(liveText);
+            box.scrollTop = box.scrollHeight;
+        }
+        function finalizeLive(finalContent) {
+            const content = finalContent || liveText;
+            if (liveBubble) {
+                if (content) liveBubble.innerHTML = renderMarkdown(content);
+                liveBubble = null; liveText = '';
+                return true;
+            }
+            return false;
+        }
+
+        // ── Streaming run ────────────────────────────
+        let startTime = 0, timer = null;
+        function startTimer() {
+            startTime = Date.now();
+            timer = setInterval(() => {
+                document.getElementById('elapsed').textContent = ((Date.now() - startTime) / 1000).toFixed(1) + 's';
+            }, 100);
+        }
+        function stopTimer() { if (timer) clearInterval(timer); timer = null; }
+
+        async function runStreaming(message) {
+            const res = await fetch(`${API_BASE}/invoke/stream`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message, session_id: currentSessionId })
+            });
+            const reader = res.body.getReader();
+            const dec = new TextDecoder();
+            let buf = '';
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                buf += dec.decode(value, { stream: true });
+                let idx;
+                while ((idx = buf.indexOf('\n\n')) >= 0) {
+                    const raw = buf.slice(0, idx).trim();
+                    buf = buf.slice(idx + 2);
+                    if (raw.startsWith('data:')) {
+                        try { handleEvent(JSON.parse(raw.slice(5).trim())); } catch (e) { }
+                    }
+                }
+            }
+        }
+
+        // Non-streaming: single request, no live events. We cycle the graph
+        // through the agents while waiting so it still feels alive.
+        async function runBlocking(message) {
+            logActivity('fa-paper-plane', 'var(--accent)', 'Request sent', 'Streaming disabled — awaiting full response');
+            const cycle = ['orchestrator', ...CHILDREN];
+            let i = 0;
+            const anim = setInterval(() => {
+                const node = cycle[i % cycle.length]; i++;
+                setActive(node); setStatus(prettyAgent(node), true);
+            }, 700);
+            try {
+                const res = await fetch(`${API_BASE}/invoke`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message, session_id: currentSessionId })
+                });
+                const d = await res.json();
+                clearInterval(anim);
+                if (d.session_id) currentSessionId = d.session_id;
+                handleEvent({ type: 'final', content: d.final_response || '', files: d.files_in_workdir || [] });
+            } catch (e) {
+                clearInterval(anim);
+                throw e;
+            }
+        }
+
+        async function sendMessage() {
+            const inp = document.getElementById('user-input');
+            const message = inp.value.trim();
+            if (!message || busy) return;
+            busy = true;
+            document.getElementById('send-btn').disabled = true;
+            inp.value = ''; inp.style.height = 'auto';
+
+            addMessage('user', message);
+            addThinking();
+            liveBubble = null; liveText = '';
+            clearActivity();
+            resetGraph();
+            setActive('orchestrator');
+            setStatus(streamOn ? 'running' : 'working…', true);
+            startTimer();
+
+            try {
+                if (streamOn) {
+                    await runStreaming(message);
+                } else {
+                    await runBlocking(message);
+                }
+            } catch (err) {
+                removeThinking();
+                addMessage('assistant', `⚠️ Connection error: ${err.message}`);
+            } finally {
+                stopTimer();
+                busy = false;
+                document.getElementById('send-btn').disabled = false;
+                setStatus('idle', false);
+                inp.focus();
+            }
+        }
+
+        function handleEvent(ev) {
+            switch (ev.type) {
+                case 'start':
+                    if (ev.session_id) currentSessionId = ev.session_id;
+                    logActivity('fa-play', 'var(--accent)', 'Orchestrator started', 'Parsing request');
+                    break;
+                case 'agent_start':
+                    setActive(ev.agent);
+                    setStatus(prettyAgent(ev.agent), true);
+                    logActivity('fa-arrow-right-to-bracket', 'var(--accent)', `→ ${prettyAgent(ev.agent)}`, ev.task || '');
+                    break;
+                case 'agent_end':
+                    markDone(ev.agent);
+                    setActive('orchestrator');
+                    setStatus('orchestrator', true);
+                    logActivity('fa-circle-check', 'var(--ok)', `${prettyAgent(ev.agent)} done`, '');
+                    break;
+                case 'tool_start': {
+                    // Prefer the real delegated subagent; otherwise infer from the tool.
+                    const node = (ev.agent && ev.agent !== 'orchestrator') ? ev.agent : inferAgent(ev.tool);
+                    setActive(node);
+                    setStatus(prettyAgent(node), true);
+                    logActivity('fa-gear', 'var(--warn)', `${ev.tool}()`, ev.args || '');
+                    break;
+                }
+                case 'tool_end': {
+                    const node = (ev.agent && ev.agent !== 'orchestrator') ? ev.agent : inferAgent(ev.tool);
+                    markDone(node);
+                    setActive('orchestrator');
+                    setStatus('orchestrator', true);
+                    logActivity('fa-check', 'var(--ok)', `${ev.tool} → ok`, (ev.output || '').split('\n')[0]);
+                    break;
+                }
+                case 'token':
+                    appendToken(ev.content || '');
+                    break;
+                case 'assistant':
+                    // intermediate text; tokens already render live, final reconciles
+                    break;
+                case 'final': {
+                    removeThinking();
+                    resetGraph();
+                    const finalized = finalizeLive(ev.content);
+                    if (!finalized) {
+                        if (ev.content) addMessage('assistant', ev.content);
+                        else if (!document.querySelector('#chat-box .bubble-ai')) addMessage('assistant', '_(no textual response)_');
+                    }
+                    if (ev.content || finalized) { turns++; document.getElementById('turn-count').textContent = turns; }
+                    logActivity('fa-flag-checkered', 'var(--ok)', 'Run complete', '');
+                    refreshFiles();
+                    refreshSessions();
+                    break;
+                }
+                case 'error':
+                    removeThinking();
+                    finalizeLive('');
+                    resetGraph();
+                    addMessage('assistant', `⚠️ ${ev.error}`);
+                    logActivity('fa-triangle-exclamation', 'var(--danger)', 'Error', ev.error);
+                    break;
+            }
+        }
+        function prettyAgent(id) { return (AGENTS[id] && AGENTS[id].label) || id; }
+
+        // ── File ops ─────────────────────────────────
+        async function viewFile(name) {
+            try {
+                const res = await fetch(`${API_BASE}/files/${name}`);
+                const d = await res.json();
+                document.getElementById('modal-title').textContent = name;
+                document.getElementById('modal-content').textContent = d.content;
+                const m = document.getElementById('file-modal');
+                m.classList.remove('hidden'); m.classList.add('flex');
+            } catch (e) { alert('Could not open file.'); }
+        }
+        function closeModal() {
+            const m = document.getElementById('file-modal');
+            m.classList.add('hidden'); m.classList.remove('flex');
+        }
+        async function deleteFile(name) {
+            if (!confirm(`Delete ${name}?`)) return;
+            try { await fetch(`${API_BASE}/files/${name}`, { method: 'DELETE' }); refreshFiles(); }
+            catch (e) { alert('Delete failed.'); }
+        }
+
+        async function clearMemory() {
+            try {
+                await fetch(`${API_BASE}/memory/clear`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: '', session_id: currentSessionId, clear_memory: true })
+                });
+                turns = 0;
+                document.getElementById('turn-count').textContent = '0';
+                renderEmptyChat('Memory cleared', 'Start a new conversation in this session.');
+                clearActivity();
+                document.getElementById('activity').innerHTML = '<p class="text-[12px] px-2 py-1" style="color:var(--faint)">No activity yet.</p>';
+                refreshSessions();
+            } catch (e) { alert('Could not clear memory.'); }
+        }
+
+        function escapeHtml(s) {
+            return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+        }
+
+        // textarea: auto-grow + Enter to send (Shift+Enter newline)
+        const ta = document.getElementById('user-input');
+        ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 128) + 'px'; });
+        ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
+
+        window.onload = init;
+    </script>
+</body>
+
+</html>
